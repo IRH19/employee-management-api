@@ -1,75 +1,87 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace AddSolBackend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class EmployeesController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly IEmployeeRepository _repository;
 
-        public EmployeesController(AppDbContext context)
+        public EmployeesController(IEmployeeRepository repository)
         {
-            _context = context;
+            _repository = repository;
         }
 
-        // 1. GET: Read all
+        // GET: api/Employees
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Employee>>> GetEmployees()
         {
-            return await _context.Employees.ToListAsync();
+            var employees = await _repository.GetAllEmployees();
+            return Ok(employees);
         }
 
-        // 2. GET: Read ONE (New! Needed for the Edit page to load data first)
+        // GET: api/Employees/5
         [HttpGet("{id}")]
         public async Task<ActionResult<Employee>> GetEmployee(int id)
         {
-            var employee = await _context.Employees.FindAsync(id);
-            if (employee == null) return NotFound();
-            return employee;
+            var employee = await _repository.GetEmployeeById(id);
+
+            if (employee == null)
+            {
+                return NotFound();
+            }
+
+            return Ok(employee);
         }
 
-        // 3. POST: Create new
+        // POST: api/Employees
         [HttpPost]
         public async Task<ActionResult<Employee>> PostEmployee(Employee employee)
         {
-            _context.Employees.Add(employee);
-            await _context.SaveChangesAsync();
-            return CreatedAtAction(nameof(GetEmployees), new { id = employee.Id }, employee);
+            await _repository.AddEmployee(employee);
+            
+            // Returns the newly created item
+            return CreatedAtAction(nameof(GetEmployee), new { id = employee.Id }, employee);
         }
 
-        // 4. PUT: Update existing (New!)
+        // PUT: api/Employees/5
         [HttpPut("{id}")]
         public async Task<IActionResult> PutEmployee(int id, Employee employee)
         {
-            if (id != employee.Id) return BadRequest();
-
-            _context.Entry(employee).State = EntityState.Modified;
-
-            try
+            if (id != employee.Id)
             {
-                await _context.SaveChangesAsync();
+                return BadRequest("Employee ID mismatch");
             }
-            catch (DbUpdateConcurrencyException)
+
+            try 
             {
-                if (!_context.Employees.Any(e => e.Id == id)) return NotFound();
+                await _repository.UpdateEmployee(employee);
+            }
+            catch
+            {
+                // Double check if it exists before throwing error
+                var existing = await _repository.GetEmployeeById(id);
+                if (existing == null) return NotFound();
                 else throw;
             }
 
-            return NoContent();
+            return NoContent(); // 204 Success
         }
 
-        // 5. DELETE: Remove existing (New!)
+        // DELETE: api/Employees/5
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteEmployee(int id)
         {
-            var employee = await _context.Employees.FindAsync(id);
-            if (employee == null) return NotFound();
+            var employee = await _repository.GetEmployeeById(id);
+            if (employee == null)
+            {
+                return NotFound();
+            }
 
-            _context.Employees.Remove(employee);
-            await _context.SaveChangesAsync();
-
+            await _repository.DeleteEmployee(id);
             return NoContent();
         }
     }
